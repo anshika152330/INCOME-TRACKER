@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Income &amp; Expense Tracker</title>
+  <style>
+:root {
+  --bg: #eef3f2; --panel: #fff; --ink: #172a3a; --line: #c5d3d1;
+  --green: #137347; --red: #b3261e; --accent: #1f5c8b;
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #101b24; --panel: #182733; --ink: #e8f0f0; --line: #35495a;
+  --green: #62d49b; --red: #ff8a80; --accent: #8cc8f5;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1100px; padding: 1rem; background: var(--bg); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+main, .summary, form { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+main { align-items: start; }
+.panel, .summary > div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
+.summary p { margin: 0; font-size: 1.4rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.summary .balance { border-top: 6px solid var(--accent); }
+.summary #balance { font-size: 2.4rem; font-weight: 700; }
+.summary #converted { font-size: 1rem; }
+.income { color: var(--green); }
+.expense, #error { color: var(--red); }
+form { gap: .4rem; }
+input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; min-width: 0; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#submit-btn { background: var(--accent); color: var(--panel); font-weight: 600; }
+a { color: var(--accent); }
+ul { list-style: none; padding: 0; }
+li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem; border-bottom: 1px solid var(--line); border-left: 4px solid currentColor; }
+li .info { flex: 1 1 10rem; color: var(--ink); overflow-wrap: anywhere; }
+li button { color: var(--ink); }
+.bar { height: .7rem; background: var(--red); border-radius: 4px; margin-bottom: .6rem; }
+
+@media (min-width: 600px) {
+  .summary { grid-template-columns: 1fr 1fr; }
+  .summary .balance { grid-column: 1 / -1; }
+}
+@media (min-width: 960px) {
+  main { grid-template-columns: 1fr 1.5fr; }
+  .summary { grid-column: 1 / -1; grid-template-columns: 2fr 1fr 1fr; }
+  .summary .balance { grid-column: auto; }
+}
+
+/* Visual polish */
+header { background: #172a3a; color: #fff; padding: 1rem 1.25rem; border-radius: 12px; margin-bottom: 1rem; }
+header h1 { margin: 0; }
+header button { background: transparent; color: #fff; border-color: #8cc8f5; }
+.panel, .summary > div { border-radius: 12px; box-shadow: 0 2px 6px rgb(23 42 58 / .08); }
+.panel h2 { border-bottom: 2px solid var(--line); padding-bottom: .5rem; margin-bottom: 1rem; }
+.summary h2 { font-weight: 500; }
+.summary > div:nth-child(2) { border-top: 6px solid var(--green); }
+.summary > div:nth-child(3) { border-top: 6px solid var(--red); }
+label { font-weight: 600; margin-top: .4rem; }
+form input, form select, form button { width: 100%; }
+#submit-btn { margin-top: .5rem; }
+#submit-btn:hover { filter: brightness(1.15); }
+#error { margin: 0; min-height: 1.5rem; }
+#filter, #currency { margin: 0 .5rem .5rem .25rem; }
+li { background: var(--bg); border-bottom: 0; border-radius: 8px; margin-bottom: .5rem; }
+#empty:not(:empty) { text-align: center; padding: 1.5rem; border: 2px dashed var(--line); border-radius: 8px; }
+.bar { background: linear-gradient(90deg, var(--accent), var(--red)); }
+footer { text-align: center; font-size: .9rem; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Income &amp; Expense Tracker</h1>
+    <button type="button" id="theme-btn">Dark mode</button>
+  </header>
+
+  <main>
+    <section class="summary" aria-label="Summary" aria-live="polite">
+      <div class="balance"><h2>Balance</h2><p id="balance"></p><p id="converted"></p></div>
+      <div><h2>Total income</h2><p id="income" class="income"></p></div>
+      <div><h2>Total expenses</h2><p id="expense" class="expense"></p></div>
+    </section>
+
+    <section class="panel">
+      <h2 id="form-title">Add a transaction</h2>
+      <form id="form" novalidate>
+        <label for="description">Description</label>
+        <input id="description" maxlength="60">
+        <label for="amount">Amount (₹)</label>
+        <input id="amount" type="number" min="0.01" step="0.01">
+        <label for="type">Type</label>
+        <select id="type"><option>Expense</option><option>Income</option></select>
+        <label for="category">Category</label>
+        <select id="category">
+          <option value="">Choose a category</option>
+          <option>Food</option><option>Travel</option><option>Study</option>
+          <option>Rent</option><option>Fun</option><option>Salary</option>
+          <option>Allowance</option><option>Other</option>
+        </select>
+        <label for="date">Date</label>
+        <input id="date" type="date">
+        <p id="error" role="alert"></p>
+        <button type="submit" id="submit-btn">Add transaction</button>
+        <button type="button" id="cancel-btn" hidden>Cancel edit</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Transactions</h2>
+      <label for="filter">Show</label>
+      <select id="filter"><option>All</option><option>Income</option><option>Expense</option></select>
+      <button type="button" id="export-btn">Export CSV</button>
+      <p id="empty"></p>
+      <ul id="list"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Spending by category</h2>
+      <div id="chart"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Balance in another currency</h2>
+      <label for="currency">Currency</label>
+      <select id="currency"><option>USD</option><option>EUR</option><option>GBP</option></select>
+      <button type="button" id="rate-btn">Get rate</button>
+      <p id="rate-status" role="status"></p>
+      <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>
+    </section>
+  </main>
+
+  <footer><p>Your data is saved only in this browser.</p></footer>
+  <script>
+// Short helper to get an element by id
+const $ = (id) => document.getElementById(id);
+const STORAGE_KEY = 'transactions';
+
+// Read saved data; fall back to an empty list if it is missing or broken
+const load = () => {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+};
+
+let transactions = load();
+let editingId = null;
+let exchange = null; // { code, rate } after a successful fetch
+
+const save = () => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+  } catch {
+    $('error').textContent = 'Could not save. Browser storage is blocked or full.';
+  }
+};
+
+const money = (value, currency = 'INR') =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(value);
+
+const total = (type) =>
+  transactions.filter((t) => t.type === type).reduce((sum, t) => sum + t.amount, 0);
+
+// Create an element with safe text (textContent prevents HTML injection)
+const make = (tag, text = '', className = '') => {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = className;
+  return el;
+};
+
+const renderSummary = () => {
+  const income = total('Income');
+  const expense = total('Expense');
+  const balance = income - expense;
+  $('income').textContent = money(income);
+  $('expense').textContent = money(expense);
+  $('balance').textContent = money(balance);
+  $('converted').textContent = exchange
+    ? `About ${money(balance * exchange.rate, exchange.code)}`
+    : '';
+};
+
+const renderList = () => {
+  const filter = $('filter').value;
+  const shown = transactions
+    .filter((t) => filter === 'All' || t.type === filter)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  $('empty').textContent = shown.length
+    ? ''
+    : transactions.length
+      ? `No ${filter.toLowerCase()} entries yet.`
+      : 'No transactions yet. Add your first one using the form.';
+
+  $('list').replaceChildren(...shown.map(({ id, description, amount, type, category, date }) => {
+    const item = make('li', '', type.toLowerCase());
+    const sign = type === 'Income' ? '+' : '−';
+    const edit = make('button', 'Edit');
+    const remove = make('button', 'Delete');
+    edit.addEventListener('click', () => startEdit(id));
+    remove.addEventListener('click', () => deleteTransaction(id));
+    item.append(
+      make('span', `${description} (${category}, ${date})`, 'info'),
+      make('strong', `${sign}${money(amount)}`),
+      edit,
+      remove
+    );
+    return item;
+  }));
+};
+
+// Simple CSS bar chart of expenses per category
+const renderChart = () => {
+  const totals = transactions
+    .filter((t) => t.type === 'Expense')
+    .reduce((acc, { category, amount }) => ({ ...acc, [category]: (acc[category] || 0) + amount }), {});
+  const entries = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  const max = entries[0]?.[1];
+
+  const rows = entries.flatMap(([category, sum]) => {
+    const bar = make('div', '', 'bar');
+    bar.style.width = `${(sum / max) * 100}%`;
+    return [make('span', `${category}: ${money(sum)}`), bar];
+  });
+  $('chart').replaceChildren(...(rows.length ? rows : [make('p', 'No expenses to chart yet.')]));
+};
+
+const render = () => {
+  renderSummary();
+  renderList();
+  renderChart();
+};
+
+// Today's date in local time, as YYYY-MM-DD
+const today = () => new Date().toLocaleDateString('en-CA');
+
+const resetForm = () => {
+  editingId = null;
+  $('form').reset();
+  $('date').value = today();
+  $('error').textContent = '';
+  $('form-title').textContent = 'Add a transaction';
+  $('submit-btn').textContent = 'Add transaction';
+  $('cancel-btn').hidden = true;
+};
+
+// Returns an error message, or an empty string if the data is valid
+const validate = ({ description, amount, category, date }) => {
+  if (!description) return 'Enter a description.';
+  if (!Number.isFinite(amount) || amount <= 0) return 'Enter an amount greater than 0.';
+  if (!category) return 'Choose a category.';
+  if (!date) return 'Choose a date.';
+  return '';
+};
+
+const startEdit = (id) => {
+  const found = transactions.find((t) => t.id === id);
+  ['description', 'amount', 'type', 'category', 'date'].forEach((key) => {
+    $(key).value = found[key];
+  });
+  editingId = id;
+  $('error').textContent = '';
+  $('form-title').textContent = 'Edit transaction';
+  $('submit-btn').textContent = 'Save changes';
+  $('cancel-btn').hidden = false;
+  $('description').focus();
+};
+
+const deleteTransaction = (id) => {
+  transactions = transactions.filter((t) => t.id !== id);
+  if (editingId === id) resetForm();
+  save();
+  render();
+};
+
+$('form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const entry = {
+    description: $('description').value.trim(),
+    amount: Number($('amount').value),
+    type: $('type').value,
+    category: $('category').value,
+    date: $('date').value,
+  };
+  const message = validate(entry);
+  if (message) {
+    $('error').textContent = message;
+    return;
+  }
+  transactions = editingId
+    ? transactions.map((t) => (t.id === editingId ? { ...entry, id: editingId } : t))
+    : [...transactions, { ...entry, id: Date.now().toString() }];
+  resetForm();
+  save();
+  render();
+});
+
+$('cancel-btn').addEventListener('click', resetForm);
+$('filter').addEventListener('change', renderList);
+
+const exportCsv = () => {
+  if (!transactions.length) {
+    $('empty').textContent = 'Add a transaction before exporting.';
+    return;
+  }
+  // Quote every value; prefix formula characters so spreadsheets treat them as text
+  const quote = (value) => `"${String(value).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+  const keys = ['date', 'description', 'category', 'type', 'amount'];
+  const lines = [keys, ...transactions.map((t) => keys.map((k) => t[k]))];
+  const csv = lines.map((row) => row.map(quote).join(',')).join('\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }));
+  link.download = 'transactions.csv';
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+$('export-btn').addEventListener('click', exportCsv);
+
+const fetchRate = async () => {
+  const code = $('currency').value;
+  $('rate-status').textContent = 'Fetching rate…';
+  try {
+    const response = await fetch('https://open.er-api.com/v6/latest/INR');
+    if (!response.ok) throw new Error('Request failed');
+    const { rates } = await response.json();
+    if (!rates?.[code]) throw new Error('Rate missing');
+    exchange = { code, rate: rates[code] };
+    $('rate-status').textContent = `1 INR = ${exchange.rate} ${code}`;
+  } catch {
+    exchange = null;
+    $('rate-status').textContent = 'Could not get the rate. Check your connection and try again.';
+  }
+  renderSummary();
+};
+$('rate-btn').addEventListener('click', fetchRate);
+
+const setTheme = (dark) => {
+  document.documentElement.classList.toggle('dark', dark);
+  $('theme-btn').textContent = dark ? 'Light mode' : 'Dark mode';
+};
+$('theme-btn').addEventListener('click', () => {
+  const dark = !document.documentElement.classList.contains('dark');
+  setTheme(dark);
+  try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* not essential */ }
+});
+try { setTheme(localStorage.getItem('theme') === 'dark'); } catch { setTheme(false); }
+
+resetForm();
+render();
+</script>
+</body>
+</html>
